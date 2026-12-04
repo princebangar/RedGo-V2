@@ -36,6 +36,9 @@ import { useCompanyName } from "@food/hooks/useCompanyName";
 import { useNavigate } from 'react-router-dom';
 import useNotificationInbox from "@food/hooks/useNotificationInbox";
 
+// Bottom of anything that sits on top of DeliveryBottomNav: its 24px offset + 72px bar + safe area + 12px gap.
+const NAV_CLEARANCE = 'calc(108px + env(safe-area-inset-bottom, 0px))';
+
 /** Minimal bottom-sheet popup (Restored from legacy FeedNavbar) */
 function BottomPopup({ isOpen, onClose, title, children }) {
   if (!isOpen) return null;
@@ -983,7 +986,11 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed inset-x-0 top-0 bottom-[92px] z-[300] pointer-events-none flex items-end"
+              // Ends 12px above the floating bottom nav (24px offset + 72px bar + safe area), and
+              // contain:layout keeps the sheets' "fixed inset-0" inside this box once the slide-in
+              // transform is gone, so they never run down over the nav.
+              className="fixed inset-x-0 top-0 z-[300] pointer-events-none flex items-end [contain:layout]"
+              style={{ bottom: NAV_CLEARANCE }}
             >
               <div className="w-full pointer-events-auto relative">
                 {(tripStatus === 'PICKING_UP' || tripStatus === 'REACHED_PICKUP') && (
@@ -999,7 +1006,7 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
                   />
                 )}
                 {(tripStatus === 'PICKED_UP' || tripStatus === 'REACHED_DROP') && (
-                  <div className="absolute inset-x-0 z-[120] px-4" style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
+                  <div className="absolute inset-x-0 bottom-0 z-[120] px-4">
                     {tripStatus === 'PICKED_UP' ? (
                       <div className="bg-white rounded-[3rem] p-8 shadow-[0_-20px_80px_rgba(0,0,0,0.4)] border border-gray-100 flex flex-col items-center">
                         {/* Handle / Minimize */}
@@ -1142,11 +1149,17 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
                     onClose={() => setShowVerification(false)}
                   />
                 )}
-                {tripStatus === 'COMPLETED' && <OrderSummaryModal order={activeOrder} onDone={() => { resetTrip(activeOrder); navigate('/food/delivery', { replace: true }); }} />}
               </div>
             </motion.div>
           )}
         </AnimatePresence>
+      )}
+
+      {/* Full-screen trip summary: outside the clamped sheet box so it still covers the whole screen. */}
+      {currentTab === 'feed' && !isModalMinimized && tripStatus === 'COMPLETED' && (
+        <div className="relative z-[300]">
+          <OrderSummaryModal order={activeOrder} onDone={() => { resetTrip(activeOrder); navigate('/food/delivery', { replace: true }); }} />
+        </div>
       )}
 
       {/* ─── MODALS RESTORED FROM OLD UI ─── */}
@@ -1259,7 +1272,8 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
         <motion.div 
            initial={{ y: 100, opacity: 0 }}
            animate={{ y: 0, opacity: 1 }}
-           className="fixed bottom-[100px] inset-x-0 z-[300] px-6"
+           className="fixed inset-x-0 z-[300] px-6"
+           style={{ bottom: NAV_CLEARANCE }}
         >
            <button 
              onClick={() => setIsModalMinimized(false)}

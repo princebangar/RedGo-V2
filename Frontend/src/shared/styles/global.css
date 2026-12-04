@@ -181,6 +181,15 @@
     content-visibility: auto;
     contain-intrinsic-size: 1px 720px;
   }
+
+  /* iOS WebKit (Safari / home-screen web app): content-visibility sometimes paints a
+     section only partly (text/borders blank until a repaint), so render it normally there. */
+  @supports (-webkit-touch-callout: none) {
+    .content-auto {
+      content-visibility: visible;
+      contain-intrinsic-size: none;
+    }
+  }
   
   @keyframes scroll {
     0% { transform: translateX(0); }
