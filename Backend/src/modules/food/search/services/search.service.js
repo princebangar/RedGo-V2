@@ -2,20 +2,8 @@ import { FoodRestaurant } from '../../restaurant/models/restaurant.model.js';
 import { FoodItem } from '../../admin/models/food.model.js';
 import { FoodCategory } from '../../admin/models/category.model.js';
 import { FoodZone } from '../../admin/models/zone.model.js';
+import { findRestaurantIdsInZone } from '../../utils/zoneGeo.js';
 import mongoose from 'mongoose';
-
-const zoneToPolygon = (zoneDoc) => {
-    const coords = Array.isArray(zoneDoc?.coordinates) ? zoneDoc.coordinates : [];
-    if (coords.length < 3) return null;
-    const ring = coords
-        .map((c) => [Number(c.longitude), Number(c.latitude)])
-        .filter((pair) => pair.every((n) => Number.isFinite(n)));
-    if (ring.length < 3) return null;
-    const first = ring[0];
-    const last = ring[ring.length - 1];
-    if (first[0] !== last[0] || first[1] !== last[1]) ring.push(first);
-    return { type: 'Polygon', coordinates: [ring] };
-};
 
 const buildZoneCondition = async (zoneIdRaw) => {
     if (!zoneIdRaw || !mongoose.Types.ObjectId.isValid(zoneIdRaw)) return null;
@@ -23,9 +11,9 @@ const buildZoneCondition = async (zoneIdRaw) => {
     try {
         const zoneDoc = await FoodZone.findById(zoneIdRaw).select('isActive coordinates location').lean();
         if (zoneDoc?.isActive) {
-            const polygon = zoneToPolygon(zoneDoc);
-            if (polygon) {
-                zoneOr.push({ location: { $geoWithin: { $geometry: polygon } } });
+            const idsInZone = await findRestaurantIdsInZone(zoneDoc);
+            if (idsInZone?.length) {
+                zoneOr.push({ _id: { $in: idsInZone } });
             }
         }
     } catch {

@@ -168,11 +168,22 @@ export default function AdminLayout() {
       const container = findHeaderContainer(h1);
       if (container) {
         // Prevent duplicate rendering if a back button already exists in the header container
-        const hasBackButton = container.querySelector(".global-back-btn") || 
-                            container.querySelector("button[title='Back']") || 
-                            container.querySelector("button[title='Go Back']") || 
-                            container.querySelector(".lucide-arrow-left") ||
-                            container.querySelector("svg[class*='arrow-left']");
+        // Check the container and its parent row: pages like ViewZone/AddZone keep their own
+        // back button as a sibling of the icon+title group, one level above the container.
+        const isBackEl = (el) =>
+          el.matches?.(".global-back-btn, button[title='Back'], button[title='Go Back']") ||
+          el.querySelector(".global-back-btn") ||
+          el.querySelector("button[title='Back']") ||
+          el.querySelector("button[title='Go Back']") ||
+          el.querySelector(".lucide-arrow-left") ||
+          el.querySelector("svg[class*='arrow-left']");
+        const parentRow = container.parentElement;
+        const siblingHasBack =
+          parentRow && parentRow.tagName !== "MAIN" &&
+          Array.from(parentRow.children).some(ch =>
+            ch !== container && ch.tagName === "BUTTON" && isBackEl(ch)
+          );
+        const hasBackButton = isBackEl(container) || siblingHasBack;
         if (hasBackButton) {
           return true; // Already has back button, stop
         }

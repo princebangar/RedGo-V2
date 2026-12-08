@@ -13,7 +13,7 @@ import { FoodRestaurantOutletTimings } from '../models/outletTimings.model.js';
 import { seedOutletTimingsForRestaurant } from './outletTimings.service.js';
 import { logger } from '../../../../utils/logger.js';
 
-import { resolveRestaurantZone } from '../../utils/zoneGeo.js';
+import { resolveRestaurantZone, findRestaurantIdsInZone } from '../../utils/zoneGeo.js';
 
 const normalizeName = (value) =>
     String(value || '')
@@ -288,19 +288,6 @@ const parseSortBy = (value) => {
     const v = String(value || '').trim();
     const allowed = new Set(['nearest', 'rating', 'newest', 'deliveryTime', 'price-low', 'price-high', 'rating-high', 'rating-low']);
     return allowed.has(v) ? v : null;
-};
-
-const zoneToPolygon = (zoneDoc) => {
-    const coords = Array.isArray(zoneDoc?.coordinates) ? zoneDoc.coordinates : [];
-    if (coords.length < 3) return null;
-    const ring = coords
-        .map((c) => [Number(c.longitude), Number(c.latitude)])
-        .filter((pair) => pair.every((n) => Number.isFinite(n)));
-    if (ring.length < 3) return null;
-    const first = ring[0];
-    const last = ring[ring.length - 1];
-    if (first[0] !== last[0] || first[1] !== last[1]) ring.push(first);
-    return { type: 'Polygon', coordinates: [ring] };
 };
 
 const notifyAdminsAboutRestaurantProfileReview = async (restaurantId, restaurantName) => {
@@ -1503,11 +1490,11 @@ export const listApprovedRestaurants = async (query = {}) => {
         filter.$or = [{ zoneId: new mongoose.Types.ObjectId(zoneIdRaw) }];
         const zoneDoc = await FoodZone.findById(zoneIdRaw).select('isActive coordinates location').lean();
         if (zoneDoc && zoneDoc.isActive) {
-            const polygon = zoneToPolygon(zoneDoc);
-            if (polygon) {
+            const idsInZone = await findRestaurantIdsInZone(zoneDoc);
+            if (idsInZone) {
                 // The restaurant's location must be inside the zone; a zoneId alone is not enough
                 // (a restaurant outside the zone area was listed before).
-                filter.$or = [{ location: { $geoWithin: { $geometry: polygon } } }];
+                filter.$or = [{ _id: { $in: idsInZone } }];
             }
         }
     }

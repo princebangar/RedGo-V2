@@ -1,4 +1,5 @@
 import { FoodZone } from '../admin/models/zone.model.js';
+import { FoodRestaurant } from '../restaurant/models/restaurant.model.js';
 
 const toFinite = (v) => {
   const n = typeof v === 'number' ? v : parseFloat(String(v));
@@ -20,6 +21,36 @@ export function isPointInZonePolygon(lat, lng, polygon) {
     if (intersect) inside = !inside;
   }
   return inside;
+}
+
+/**
+ * Ids of restaurants whose location lies inside the zone polygon.
+ * Done in JS (ray casting, same as zone detection) instead of Mongo $geoWithin, because
+ * $geoWithin rejects self-intersecting polygons ("Loop is not valid") and the whole
+ * listing query then fails: a zone drawn with crossing edges showed no restaurants.
+ * @returns {Promise<import('mongoose').Types.ObjectId[]|null>} null when the zone has no usable polygon
+ */
+export async function findRestaurantIdsInZone(zoneDoc) {
+  const coords = (Array.isArray(zoneDoc?.coordinates) ? zoneDoc.coordinates : [])
+    .map((c) => ({ latitude: toFinite(c?.latitude), longitude: toFinite(c?.longitude) }))
+    .filter((c) => c.latitude !== null && c.longitude !== null);
+  if (coords.length < 3) return null;
+
+  const lats = coords.map((c) => c.latitude);
+  const lngs = coords.map((c) => c.longitude);
+  const rows = await FoodRestaurant.find({
+    'location.coordinates.0': { $gte: Math.min(...lngs), $lte: Math.max(...lngs) },
+    'location.coordinates.1': { $gte: Math.min(...lats), $lte: Math.max(...lats) },
+  })
+    .select('_id location.coordinates')
+    .lean();
+
+  return rows
+    .filter((r) => {
+      const [lng, lat] = r.location?.coordinates || [];
+      return isPointInZonePolygon(lat, lng, coords);
+    })
+    .map((r) => r._id);
 }
 
 /**
